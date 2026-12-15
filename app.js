@@ -475,7 +475,10 @@
         </section>` : "";
         const individualRoomAvailability = state.view === "rooms"
           ? `<section class="common-free-summary room-individual-summary">
-              <h3>Available Times by Room</h3>
+              <div class="common-free-heading">
+                <h3>Available Times by Room</h3>
+                <button class="button" type="button" data-group-table-action="save-pdf">Save as PDF</button>
+              </div>
               <p>Each checked room’s available times are listed separately. Gaps of 10 minutes or less are excluded.</p>
               ${visibleEntities.length
                 ? `<div class="room-individual-list">${visibleEntities.map((room) => `
@@ -585,7 +588,7 @@
         const term = esc(window.TIMETABLE_DATA.term || "Timetable");
         const generatedAt = esc(new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" }).format(new Date()));
         const report = `<!doctype html>
-          <html lang="en"><head><meta charset="utf-8"><title>Common free time - ${term}</title>
+          <html lang="en"><head><meta charset="utf-8"><title>Common Free Time - ${term}</title>
           <style>
             @page { size: A4 landscape; margin: 12mm; }
             * { box-sizing: border-box; }
@@ -642,7 +645,7 @@
             .availability-table tr { break-inside: avoid; page-break-inside: avoid; }
             footer { margin-top: 20px; color: #64748b; font-size: 9px; text-align: center; }
           </style></head><body>
-          <header><p class="eyebrow">${entityName} timetable</p><h1>Common free time</h1>
+          <header><p class="eyebrow">${entityName} timetable</p><h1>Common Free Time</h1>
             <p>${term} · Everyone listed below is free during these windows.</p></header>
           <div class="meta"><span>${people.length} ${people.length === 1 ? entityLabel : entityPlural}</span><span>${selectedDays.map(esc).join(", ")}</span><span>${esc(prettyTime(start))}–${esc(prettyTime(end))}</span><span>10-minute gaps excluded</span></div>
           <section class="faculty"><h2>Included ${entityName.toLowerCase()}</h2><ul>${entityList}</ul></section>
