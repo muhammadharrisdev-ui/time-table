@@ -65,7 +65,7 @@
     }
     .filters, .results-head { border-radius: 10px; }
     .filters {
-      max-height: calc(100vh - var(--results-sticky-offset, 81px) - 68px); overflow-y: auto;
+      max-height: calc(100vh - var(--results-sticky-offset, 81px) - 25px); overflow-y: auto;
       padding: 19px; position: sticky; top: var(--results-sticky-offset, 81px);
     }
     .resize-handle {
@@ -132,6 +132,7 @@
     .search-row .search { flex: 1; min-width: 0; width: auto; margin: 0; }
     .search-row .button { flex: 0 0 auto; height: 39px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
     .people-list { height: 372px; overflow: auto; border: 1px solid #edf0f5; border-radius: 10px; }
+    .people-list.faculty-people-list { height: 520px; }
     .filters, .people-list, .results { scrollbar-color: #c3ccda transparent; scrollbar-width: thin; }
     .filters::-webkit-scrollbar, .people-list::-webkit-scrollbar, .results::-webkit-scrollbar { width: 6px; height: 6px; }
     .filters::-webkit-scrollbar-thumb, .people-list::-webkit-scrollbar-thumb, .results::-webkit-scrollbar-thumb { border-radius: 999px; background: #c3ccda; }
@@ -484,7 +485,7 @@
       .shell { --results-sticky-offset: 81px; padding-top: 18px; }
       .layout { grid-template-columns: 1fr; column-gap: 0; }
       .filters {
-        max-height: calc(100vh - var(--results-sticky-offset, 81px) - 58px);
+        max-height: calc(100vh - var(--results-sticky-offset, 81px) - 25px);
         overflow-y: auto; position: sticky; top: var(--results-sticky-offset, 81px); z-index: 3;
       }
       .resize-handle { display: none; }
