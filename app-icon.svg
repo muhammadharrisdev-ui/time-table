@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#3156bd"/>
+  <path d="M92 154h328v46H92zm0 79h328v46H92zm0 79h222v46H92z" fill="#fff" opacity=".24"/>
+  <text x="256" y="306" fill="#fff" font-family="Arial,sans-serif" font-size="168" font-weight="700" text-anchor="middle">TF</text>
+</svg>
