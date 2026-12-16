@@ -37,7 +37,9 @@
 
     <div class="layout" id="mainLayout">
       <aside class="filters" aria-label="Timetable filters">
-        <h2 class="filter-heading">Find Availability</h2>
+        <details class="mobile-filter-disclosure" id="filterPanelDisclosure" open>
+          <summary class="filter-heading" aria-controls="mobileFilterContent"><h2 class="filter-heading-title">Find Availability</h2></summary>
+          <div class="mobile-filter-content" id="mobileFilterContent">
         <details class="section filter-disclosure" id="dayDisclosure">
           <summary class="section-title"><h2>Day</h2><span class="count" id="dayCount"></span></summary>
           <div class="chip-row" id="dayButtons"></div>
@@ -104,31 +106,37 @@
           <div class="people-list" id="peopleList" role="group" aria-label="Select faculty"></div>
         </details>
 
+          </div>
+        </details>
       </aside>
 
       <div id="filterResizer" class="resize-handle" role="separator" aria-orientation="vertical"
         aria-label="Resize availability filters" aria-valuemin="240" aria-valuemax="520" aria-valuenow="320" tabindex="0"></div>
 
       <section class="results" aria-live="polite">
-        <div class="results-head">
-          <div class="results-heading">
-            <span class="group-name-badge" id="resultsGroupName" hidden></span>
-            <h2 class="results-title" id="resultsTitle">Availability</h2>
-            <p class="results-meta" id="resultsMeta"></p>
-          </div>
-          <div class="results-actions">
-            <label class="free-toggle"><input id="freeOnly" type="checkbox"> Free only</label>
-            <div class="view-toggle" aria-label="Timetable view">
-              <button class="active" data-view="faculty" type="button">Faculty Cards</button>
-              <button id="groupTableButton" data-layout="group" type="button">Faculty Table</button>
-              <button data-view="rooms" type="button">Rooms</button>
-              <button id="roomTableButton" data-layout="group" type="button" hidden>Room Table</button>
-              <button id="substituteViewButton" data-layout="substitute" type="button">Find Substitute</button>
+          <details class="mobile-results-disclosure" id="resultsDisclosure" open>
+            <summary class="results-head" aria-controls="resultsContent">
+              <div class="results-heading">
+                <span class="group-name-badge" id="resultsGroupName" hidden></span>
+                <h2 class="results-title" id="resultsTitle">Availability</h2>
+                <p class="results-meta" id="resultsMeta"></p>
+              </div>
+            </summary>
+            <div class="results-actions">
+              <label class="free-toggle"><input id="freeOnly" type="checkbox"> Free only</label>
+              <div class="view-toggle" aria-label="Timetable view">
+                <button class="active" data-view="faculty" type="button">Faculty Cards</button>
+                <button id="groupTableButton" data-layout="group" type="button">Faculty Table</button>
+                <button data-view="rooms" type="button">Rooms</button>
+                <button id="roomTableButton" data-layout="group" type="button" hidden>Room Table</button>
+                <button id="substituteViewButton" data-layout="substitute" type="button">Find Substitute</button>
+              </div>
             </div>
-          </div>
-        </div>
-        <div class="cards" id="cards"></div>
-        <p class="footer-note" id="footerNote"></p>
+            <div class="results-content" id="resultsContent">
+              <div class="cards" id="cards"></div>
+              <p class="footer-note" id="footerNote"></p>
+            </div>
+          </details>
       </section>
     </div>
     <footer class="site-credit">Developed by Muhammad Harris</footer>
