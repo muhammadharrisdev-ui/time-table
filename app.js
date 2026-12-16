@@ -69,6 +69,19 @@
       let activeMeetingFilter = "all";
       let installPromptEvent = null;
       const el = (id) => document.getElementById(id);
+      const mobileDisclosureQuery = window.matchMedia("(max-width: 520px)");
+      const mobileDisclosures = [el("filterPanelDisclosure"), el("resultsDisclosure")];
+      mobileDisclosures.forEach((disclosure) => {
+        disclosure.querySelector("summary").addEventListener("click", (event) => {
+          if (!mobileDisclosureQuery.matches) event.preventDefault();
+        });
+      });
+      function keepMobileDisclosuresOpenOnDesktop() {
+        if (mobileDisclosureQuery.matches) return;
+        mobileDisclosures.forEach((disclosure) => { disclosure.open = true; });
+      }
+      window.addEventListener("resize", keepMobileDisclosuresOpenOnDesktop);
+      keepMobileDisclosuresOpenOnDesktop();
       const filterWidthMin = 240;
       const filterWidthMax = 520;
       const resultsWidthMin = 360;
