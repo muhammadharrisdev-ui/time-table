@@ -2092,7 +2092,7 @@
           const selectedId = [...state.selected][0];
           state.substituteAbsenceId = state.people.some((person) => person.id === selectedId)
             ? selectedId
-            : state.people.find((person) => normalizedName(person.name).includes("harris"))?.id || state.people[0]?.id || "";
+            : "";
         }
         const absent = state.people.find((person) => person.id === state.substituteAbsenceId);
         const departments = [...new Set(state.people.map((person) => person.department).filter(Boolean))]
