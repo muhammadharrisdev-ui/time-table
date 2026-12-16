@@ -2612,7 +2612,14 @@
         if (!input) return;
         el("groupSelect").value = "";
         state.substituteQuickPicksClosed = false;
-        input.checked ? state.selected.add(input.dataset.person) : state.selected.delete(input.dataset.person);
+        if (state.layout === "substitute" && state.view === "faculty" && input.checked) {
+          state.selected = new Set([input.dataset.person]);
+          el("peopleList").querySelectorAll("[data-person]").forEach((checkbox) => {
+            checkbox.checked = checkbox.dataset.person === input.dataset.person;
+          });
+        } else {
+          input.checked ? state.selected.add(input.dataset.person) : state.selected.delete(input.dataset.person);
+        }
         state.groupTableFacultyIds = new Set(state.selected);
         renderResults();
         el("selectionCount").textContent = `${state.selected.size} selected`;
@@ -3001,7 +3008,13 @@
       document.querySelector(".view-toggle").addEventListener("click", (event) => {
         const layoutButton = event.target.closest("[data-layout]");
         if (layoutButton) {
-          state.layout = layoutButton.dataset.layout;
+          const nextLayout = layoutButton.dataset.layout;
+          if (nextLayout === "substitute" && state.layout !== "substitute" && state.view === "faculty") {
+            state.selected.clear();
+            state.groupTableFacultyIds.clear();
+            el("groupSelect").value = "";
+          }
+          state.layout = nextLayout;
           state.freeOnly = false;
           state.groupTableFacultyIds = new Set(state.selected);
           render();
