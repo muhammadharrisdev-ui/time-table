@@ -114,15 +114,18 @@
         aria-label="Resize availability filters" aria-valuemin="240" aria-valuemax="520" aria-valuenow="320" tabindex="0"></div>
 
       <section class="results" aria-live="polite">
-          <details class="mobile-results-disclosure" id="resultsDisclosure" open>
-            <summary class="results-head" aria-controls="resultsContent">
-              <div class="results-heading">
+          <div class="results-head">
+            <div class="results-heading">
+              <div class="results-heading-main">
                 <span class="group-name-badge" id="resultsGroupName" hidden></span>
-                <h2 class="results-title" id="resultsTitle">Availability</h2>
+                <div class="results-title-row">
+                  <h2 class="results-title" id="resultsTitle">Availability</h2>
+                  <button class="results-mobile-toggle" id="resultsMobileToggle" type="button" aria-label="Collapse availability results" aria-expanded="true" aria-controls="resultsActions resultsContent"></button>
+                </div>
                 <p class="results-meta" id="resultsMeta"></p>
               </div>
-            </summary>
-            <div class="results-actions">
+            </div>
+            <div class="results-actions" id="resultsActions">
               <label class="free-toggle"><input id="freeOnly" type="checkbox"> Free only</label>
               <div class="view-toggle" aria-label="Timetable view">
                 <button class="active" data-view="faculty" type="button">Faculty Cards</button>
@@ -132,11 +135,11 @@
                 <button id="substituteViewButton" data-layout="substitute" type="button">Find Substitute</button>
               </div>
             </div>
-            <div class="results-content" id="resultsContent">
-              <div class="cards" id="cards"></div>
-              <p class="footer-note" id="footerNote"></p>
-            </div>
-          </details>
+          </div>
+          <div class="results-content" id="resultsContent">
+            <div class="cards" id="cards"></div>
+            <p class="footer-note" id="footerNote"></p>
+          </div>
       </section>
     </div>
     <footer class="site-credit">Developed by Muhammad Harris</footer>
