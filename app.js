@@ -1841,6 +1841,7 @@
             .segment-label.availability-letter.class { color: #4b2b84; }
             .availability-table tr { break-inside: avoid; page-break-inside: avoid; }
             footer { margin-top: 20px; color: #64748b; font-size: 9px; text-align: center; }
+            footer strong { display: block; margin-top: 5px; color: #34445c; font-size: 10px; letter-spacing: .03em; }
           </style></head><body>
           <header><p class="eyebrow">${entityName} timetable</p><h1>Common Free Time</h1>
             <p>${term} · Everyone listed below is free during these windows.</p></header>
@@ -1849,7 +1850,7 @@
           ${state.view === "faculty" ? `<section class="availability"><h2>Shared availability</h2>${missingMessage}</section>` : ""}
           ${individualRoomAvailability}
           ${availabilityTable}
-          <footer>Generated ${generatedAt} · Timetable Finder</footer>
+          <footer>Generated ${generatedAt} · Timetable Finder<strong>Designed by Muhammad Harris</strong></footer>
           </body></html>`;
         const reportWindow = window.open("", "_blank");
         if (!reportWindow) {
@@ -1909,6 +1910,7 @@
             th { background: #f3f6fb; color: #34445c; font-size: 9px; }
             .empty { padding: 14px; color: #64748b; text-align: center; }
             footer { margin-top: 16px; color: #64748b; font-size: 9px; text-align: center; }
+            footer strong { display: block; margin-top: 5px; color: #34445c; font-size: 10px; letter-spacing: .03em; }
           </style></head><body>
           <header><p>${term} · Substitute finder</p><h1>Find Substitute Faculty Availability</h1>
             <small>${esc(absent.name)} · ${esc(reportDate)} · ${esc(prettyTime(state.substituteStart))}–${esc(prettyTime(state.substituteEnd))}</small>
@@ -1918,7 +1920,7 @@
           ${courses.length ? `<div class="legend"><span><i class="star golden" aria-hidden="true">⭐</i>Golden star: Faculty teaches this course</span><span><i class="star empty" aria-hidden="true">☆</i>Empty star: Faculty does not teach this course</span></div>` : ""}
           <h2>Available substitute faculty</h2>
           <table><thead><tr><th>#</th><th>Faculty</th><th>Department</th></tr></thead><tbody>${candidateRows}</tbody></table>
-          <footer>Generated ${generatedAt} · Timetable Finder</footer>
+          <footer>Generated ${generatedAt} · Timetable Finder<strong>Designed by Muhammad Harris</strong></footer>
           </body></html>`;
         const reportWindow = window.open("", "_blank");
         if (!reportWindow) {
