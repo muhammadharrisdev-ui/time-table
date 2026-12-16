@@ -926,9 +926,9 @@
       .shell { --results-sticky-offset: 81px; padding-top: 18px; }
       .layout { grid-template-columns: 1fr; column-gap: 0; }
       .filters {
-        max-height: calc(100vh - var(--results-sticky-offset, 81px) - 25px);
-        overflow-y: auto; position: sticky; top: var(--results-sticky-offset, 81px); z-index: 3;
+        max-height: none; overflow: visible; position: static;
       }
+      .results-head { position: static; }
       .resize-handle { display: none; }
       .people-list { height: 372px; }
     }
@@ -936,21 +936,48 @@
       .shell { --results-sticky-offset: 103px; }
     }
     @media (max-width: 520px) {
-      .shell { --results-sticky-offset: 129px; padding-left: 12px; padding-right: 12px; }
-      .topbar { align-items: flex-start; flex-direction: column; }
-      .top-actions { justify-content: flex-start; }
+      .shell { --results-sticky-offset: 0px; padding: 12px 12px 32px; }
+      .topbar { position: static; align-items: flex-start; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+      .top-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; width: 100%; gap: 8px; }
+      .top-actions .button { width: 100%; min-width: 0; min-height: 40px; padding: 8px; }
+      .people-list, .people-list.faculty-people-list { height: 42vh; min-height: 220px; max-height: 360px; }
       .meeting-page-title-row { gap: 8px; }
       .meeting-page-title-row h2 { font-size: 18px; }
       .meeting-screen-toolbar { align-items: flex-start; }
+      .meeting-screen-toolbar, .meeting-screen-actions { flex-direction: column; align-items: stretch; width: 100%; }
+      .meeting-screen-actions .button { width: 100%; }
       .meeting-detail-actions { flex-wrap: wrap; }
       .meeting-card-grid { grid-template-columns: 1fr; }
       .meeting-card-facts { grid-template-columns: 1fr; gap: 0; }
       .meeting-form { padding: 17px; border-radius: 13px; }
       .meeting-form-grid { grid-template-columns: 1fr; }
       .meeting-planning-layout { grid-template-columns: 1fr; }
+      .meeting-date-room-row, .meeting-time-repeat-row { grid-template-columns: 1fr; }
       .meeting-form-field-wide { grid-column: auto; }
       .results-head { padding: 14px; align-items: flex-start; flex-direction: column; }
-      .results-actions { justify-content: space-between; width: 100%; }
+      .results-actions { align-items: stretch; flex-direction: column; justify-content: flex-start; width: 100%; gap: 10px; }
+      .view-toggle { flex-wrap: wrap; width: 100%; }
+      .view-toggle button { flex: 1 1 108px; min-width: 0; min-height: 36px; padding: 7px 6px; line-height: 1.2; white-space: normal; }
       .person-card-head { padding: 12px; }
+      .identity h3, .identity p { overflow-wrap: anywhere; }
       .timeline-wrap, .class-list { padding-left: 12px; padding-right: 12px; }
+      .dialog-backdrop { padding: 12px; }
+      .dialog { max-height: calc(100dvh - 24px); padding: 16px; border-radius: 14px; }
+      .group-dialog { padding: 0; }
+      .group-dialog-header { padding: 16px 16px 0; }
+      .group-dialog-content { padding: 0 16px 12px; }
+      .group-dialog-actions { flex-wrap: wrap; padding: 10px 16px 16px; }
+      .dialog-actions:not(.group-dialog-actions) { flex-wrap: wrap; }
+    }
+    @media (max-width: 360px) {
+      .shell { padding-left: 10px; padding-right: 10px; }
+      .top-actions { gap: 6px; }
+      .top-actions .button { font-size: 12px; }
+      .results-head { padding: 12px; }
+      .view-toggle button { flex-basis: 100px; font-size: 10px; }
+      .person-card-head { align-items: flex-start; gap: 8px; }
+      .status { flex: 0 0 auto; }
+      .dialog-backdrop { padding: 8px; }
+      .dialog { max-height: calc(100dvh - 16px); padding: 14px; }
+      .group-dialog { padding: 0; }
     }
