@@ -1866,6 +1866,74 @@
         }, 400);
       }
 
+      function saveSubstituteAvailabilityPdf(absent, people, courses) {
+        const courseSummary = courses
+          .map((course) => course.courseCode
+            ? `${course.courseName} (${course.courseCode})`
+            : course.courseName)
+          .join(", ");
+        const candidateRows = people.length
+          ? people.map((person, index) => {
+            const teachesCourse = teachesAnyCourse(person.id, courses);
+            const courseMatch = courses.length
+              ? `<span class="match ${teachesCourse ? "teaches" : ""}">${teachesCourse ? "⭐ Faculty Teach Course" : "☆ Faculty Does Not Teach Course"}</span>`
+              : "Available";
+            return `<tr><td>${index + 1}</td><td>${esc(person.name)}</td><td>${esc(person.department)}</td><td>${courseMatch}</td></tr>`;
+          }).join("")
+          : `<tr><td colspan="4" class="empty">No confirmed substitute faculty are available for this slot.</td></tr>`;
+        const reportDate = state.substituteDate ? meetingDateLabel(state.substituteDate) : state.substituteDay;
+        const department = state.substituteScope === "all" ? "All departments" : `${state.substituteScope} department`;
+        const generatedAt = esc(new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" }).format(new Date()));
+        const term = esc(window.TIMETABLE_DATA.term || "Timetable");
+        const report = `<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><title>Substitute Faculty Availability - ${term}</title>
+          <style>
+            @page { size: A4 portrait; margin: 14mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #17243b; font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; }
+            header { padding: 18px 20px; border-radius: 10px; background: #24449d; color: #fff; }
+            header p { margin: 0 0 5px; color: #dce7ff; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+            h1 { margin: 0; font-size: 21px; }
+            header small { display: block; margin-top: 6px; color: #e8efff; }
+            .meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+            .meta span { padding: 5px 8px; border: 1px solid #dfe5ef; border-radius: 6px; color: #475569; font-size: 9px; }
+            .summary { margin: 0 0 7px; padding: 10px; border: 1px solid #eee2bd; border-radius: 8px; background: #fffcf4; font-weight: 600; }
+            .legend { margin: 0 0 14px; color: #475569; font-size: 10px; }
+            .legend strong { margin-right: 12px; }
+            h2 { margin: 14px 0 7px; font-size: 14px; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { padding: 7px 8px; border-bottom: 1px solid #e8ecf3; text-align: left; }
+            th { background: #f3f6fb; color: #34445c; font-size: 9px; }
+            .match { color: #64748b; font-size: 9px; }
+            .match.teaches { color: #a87500; font-weight: 700; }
+            .empty { padding: 14px; color: #64748b; text-align: center; }
+            footer { margin-top: 16px; color: #64748b; font-size: 9px; text-align: center; }
+          </style></head><body>
+          <header><p>${term} · Substitute finder</p><h1>Find Substitute Faculty Availability</h1>
+            <small>${esc(absent.name)} · ${esc(reportDate)} · ${esc(prettyTime(state.substituteStart))}–${esc(prettyTime(state.substituteEnd))}</small>
+          </header>
+          <div class="meta"><span>Department: ${esc(department)}</span><span>${people.length} available faculty</span></div>
+          <p class="summary">Total <strong>${people.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
+          ${courses.length ? `<p class="legend"><strong>⭐ Faculty Teach Course</strong><strong>☆ Faculty Does Not Teach Course</strong></p>` : ""}
+          <h2>Available substitute faculty</h2>
+          <table><thead><tr><th>#</th><th>Faculty</th><th>Department</th><th>Course match</th></tr></thead><tbody>${candidateRows}</tbody></table>
+          <footer>Generated ${generatedAt} · Timetable Finder</footer>
+          </body></html>`;
+        const reportWindow = window.open("", "_blank");
+        if (!reportWindow) {
+          toast("Allow pop-ups for this site to open the PDF print window.");
+          return;
+        }
+        reportWindow.document.open();
+        reportWindow.document.write(report);
+        reportWindow.document.close();
+        window.setTimeout(() => {
+          if (reportWindow.closed) return;
+          reportWindow.focus();
+          reportWindow.print();
+        }, 400);
+      }
+
       function makeCard(person) {
         const { start, end } = range();
         const startMin = toMinutes(start);
@@ -2175,10 +2243,13 @@
             ${renderSubstituteQuickPicks()}
             ${hasSearchCriteria ? `
               <div class="substitute-results-guide" aria-label="Availability and course guide">
-                <p class="substitute-availability-summary">Total <strong>${orderedAvailable.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
-                ${absentCourses.length ? `
-                  <p><span class="substitute-course-guide-star is-course-teacher" aria-hidden="true">⭐</span><strong>Faculty Teach Course,</strong><span class="substitute-course-guide-star" aria-hidden="true">☆️</span><strong>Faculty Does Not Teach Course</strong></p>
-                ` : ""}
+                <div class="substitute-results-guide-copy">
+                  <p class="substitute-availability-summary">Total <strong>${orderedAvailable.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
+                  ${absentCourses.length ? `
+                    <p><span class="substitute-course-guide-star is-course-teacher" aria-hidden="true">⭐</span><strong>Faculty Teach Course,</strong><span class="substitute-course-guide-star" aria-hidden="true">☆️</span><strong>Faculty Does Not Teach Course</strong></p>
+                  ` : ""}
+                </div>
+                <button class="button substitute-save-pdf" type="button" data-substitute-save-pdf>Save as PDF</button>
               </div>
             ` : ""}
           </div>
@@ -2831,6 +2902,35 @@
         }
       });
       el("cards").addEventListener("click", (event) => {
+        const pdfButton = event.target.closest("[data-substitute-save-pdf]");
+        if (pdfButton) {
+          const absent = state.people.find((person) => person.id === state.substituteAbsenceId);
+          if (!absent) {
+            toast("Select an absent faculty member before saving this report.");
+            return;
+          }
+          const courses = absentCoursesForSlot(
+            state.substituteAbsenceId,
+            state.substituteDay,
+            state.substituteStart,
+            state.substituteEnd
+          );
+          const available = availableSubstitutes(
+            state.substituteAbsenceId,
+            state.substituteDay,
+            state.substituteStart,
+            state.substituteEnd,
+            state.substituteScope
+          );
+          const orderedAvailable = courses.length
+            ? [...available].sort((a, b) =>
+              Number(teachesAnyCourse(b.id, courses)) - Number(teachesAnyCourse(a.id, courses))
+            )
+            : available;
+          saveSubstituteAvailabilityPdf(absent, orderedAvailable, courses);
+          return;
+        }
+
         const facultyCard = event.target.closest("[data-substitute-detail-id]");
         if (facultyCard) {
           openSubstituteFacultyDetails(facultyCard.dataset.substituteDetailId);
