@@ -70,7 +70,7 @@
       let installPromptEvent = null;
       const el = (id) => document.getElementById(id);
       const mobileDisclosureQuery = window.matchMedia("(max-width: 520px)");
-      const mobileDisclosures = [el("filterPanelDisclosure"), el("resultsDisclosure")];
+      const mobileDisclosures = [el("filterPanelDisclosure")];
       mobileDisclosures.forEach((disclosure) => {
         disclosure.querySelector("summary").addEventListener("click", (event) => {
           if (!mobileDisclosureQuery.matches) event.preventDefault();
@@ -82,6 +82,24 @@
       }
       window.addEventListener("resize", keepMobileDisclosuresOpenOnDesktop);
       keepMobileDisclosuresOpenOnDesktop();
+      let mobileResultsExpanded = true;
+      function syncMobileResultsDisclosure() {
+        const showResults = !mobileDisclosureQuery.matches || mobileResultsExpanded;
+        el("resultsActions").hidden = !showResults;
+        el("resultsContent").hidden = !showResults;
+        el("resultsMobileToggle").setAttribute("aria-expanded", String(mobileResultsExpanded));
+        el("resultsMobileToggle").setAttribute(
+          "aria-label",
+          mobileResultsExpanded ? "Collapse availability results" : "Expand availability results"
+        );
+      }
+      el("resultsMobileToggle").addEventListener("click", () => {
+        if (!mobileDisclosureQuery.matches) return;
+        mobileResultsExpanded = !mobileResultsExpanded;
+        syncMobileResultsDisclosure();
+      });
+      window.addEventListener("resize", syncMobileResultsDisclosure);
+      syncMobileResultsDisclosure();
       const filterWidthMin = 240;
       const filterWidthMax = 520;
       const resultsWidthMin = 360;
