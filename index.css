@@ -990,6 +990,7 @@
       .meeting-form-field-wide { grid-column: auto; }
       .results-head {
         position: static; align-items: stretch; flex-direction: column; padding: 14px; cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
       }
       .results-heading { width: 100%; }
       .results-heading-main { width: 100%; }
