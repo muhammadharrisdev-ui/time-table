@@ -1065,7 +1065,7 @@
       }
 
       function substituteQuickPickKey(row) {
-        return JSON.stringify([row.id, row.day, row.start, row.end, row.courseCode, row.course, row.classId, row.room]);
+        return displayScheduleKey(row);
       }
 
       function renderSubstituteQuickPicks() {
@@ -1083,9 +1083,9 @@
 
         const person = selectedPeople[0];
         const day = [...state.selectedDays][0];
-        const dayRows = state.rows
+        const dayRows = combineDuplicateScheduleRows(state.rows
           .filter((row) => row.id === person.id && row.day === day)
-          .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+          .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
         const dayEntries = dayRows;
         const entries = dayEntries.filter((row) =>
           !state.dismissedSubstituteQuickPicks.has(substituteQuickPickKey(row))
@@ -1101,7 +1101,8 @@
           </div>
           ${entries.length ? `<div class="substitute-quick-picks-list">${entries.map((row, index) => {
             const key = esc(substituteQuickPickKey(row));
-            const courseLabel = [row.course, row.courseCode ? `(${row.courseCode})` : ""].filter(Boolean).join(" ");
+            const courseCode = row.courseCodes.join(" / ");
+            const courseLabel = [row.course, courseCode ? `(${courseCode})` : ""].filter(Boolean).join(" ");
             const entryLabel = [courseLabel, row.room, prettyTime(row.start), prettyTime(row.end)].filter(Boolean).join(" - ");
             return `<div class="substitute-quick-pick-row">
               <button class="substitute-quick-pick" type="button" data-substitute-quick-pick="${key}">
@@ -1543,6 +1544,34 @@
           .sort((a, b) => a.start.localeCompare(b.start));
       }
 
+      function displayScheduleKey(row) {
+        return JSON.stringify([
+          row.id,
+          row.day,
+          row.start,
+          row.end,
+          normalizedName(row.course),
+          row.room || ""
+        ]);
+      }
+
+      function combineDuplicateScheduleRows(rows) {
+        const grouped = new Map();
+        rows.forEach((row) => {
+          const key = displayScheduleKey(row);
+          let entry = grouped.get(key);
+          if (!entry) {
+            entry = { ...row, courseCodes: [], classIds: [] };
+            grouped.set(key, entry);
+          }
+          const courseCode = String(row.courseCode || "").trim();
+          const classId = String(row.classId || "").trim();
+          if (courseCode && !entry.courseCodes.includes(courseCode)) entry.courseCodes.push(courseCode);
+          if (classId && !entry.classIds.includes(classId)) entry.classIds.push(classId);
+        });
+        return [...grouped.values()];
+      }
+
       function sharedFreeIntervals(people, day, start, end) {
         const startMin = toMinutes(start);
         const endMin = toMinutes(end);
@@ -1944,7 +1973,9 @@
         const duration = Math.max(1, endMin - startMin);
         const selectedDays = [...state.selectedDays].sort((a, b) => days.indexOf(a) - days.indexOf(b));
         if (!selectedDays.length) selectedDays.push(days[0]);
-        const matchingRows = selectedDays.flatMap((day) => classRowsFor(person.id, day));
+        const matchingRows = combineDuplicateScheduleRows(
+          selectedDays.flatMap((day) => classRowsFor(person.id, day))
+        );
         const dayRowsByDay = selectedDays.map((day) => ({
           day,
           rows: classRowsFor(person.id, day).filter((row) =>
@@ -1982,7 +2013,7 @@
             </section>`
           : "";
         const pills = matchingRows.length ? matchingRows.map((row) =>
-          `<span class="class-pill" title="${esc(row.classId)}"><strong>${esc(row.day)} ${esc(prettyTime(row.start))}</strong> · <strong>${esc(row.courseCode)}</strong> ${esc(row.course)}${state.view === "faculty" ? ` · ${esc(row.room)}` : ` · ${esc(row.name)}`}</span>`
+          `<span class="class-pill" title="${esc(row.classIds.join(", "))}"><strong>${esc(row.day)} ${esc(prettyTime(row.start))}</strong> · <strong>${esc(row.courseCodes.join(" / "))}</strong> ${esc(row.course)}${state.view === "faculty" ? ` · ${esc(row.room)}` : ` · ${esc(row.name)}`}</span>`
         ).join("") : `<span class="class-pill">No classes in selected days</span>`;
         return `<article class="person-card">
           <div class="person-card-head">
@@ -2060,9 +2091,9 @@
           return;
         }
 
-        const dayRows = state.rows
+        const dayRows = combineDuplicateScheduleRows(state.rows
           .filter((row) => row.id === facultyId && row.day === state.substituteDay)
-          .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+          .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
         const dayStart = toMinutes("08:00");
         const dayEnd = toMinutes("21:00");
         const busy = dayRows
@@ -2089,7 +2120,7 @@
               ? `<div class="substitute-day-classes">${dayRows.map((row) => `
                   <article class="substitute-day-class">
                     <strong>${esc(prettyTime(row.start))}–${esc(prettyTime(row.end))}</strong>
-                    <span><b>${esc(row.courseCode || "Class")}</b> · ${esc(row.course)}</span>
+                    <span><b>${esc(row.courseCodes.join(" / ") || "Class")}</b> · ${esc(row.course)}</span>
                     <small>${esc(row.room || "Room not listed")}</small>
                   </article>
                 `).join("")}</div>`
