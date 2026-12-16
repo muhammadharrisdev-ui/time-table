@@ -1875,12 +1875,12 @@
         const candidateRows = people.length
           ? people.map((person, index) => {
             const teachesCourse = teachesAnyCourse(person.id, courses);
-            const courseMatch = courses.length
-              ? `<span class="match ${teachesCourse ? "teaches" : ""}">${teachesCourse ? "⭐ Faculty Teach Course" : "☆ Faculty Does Not Teach Course"}</span>`
-              : "Available";
-            return `<tr><td>${index + 1}</td><td>${esc(person.name)}</td><td>${esc(person.department)}</td><td>${courseMatch}</td></tr>`;
+            const courseStar = courses.length
+              ? `<span class="star ${teachesCourse ? "golden" : "empty"}" aria-hidden="true">${teachesCourse ? "⭐" : "☆"}</span>`
+              : "";
+            return `<tr><td>${index + 1}</td><td>${courseStar}${esc(person.name)}</td><td>${esc(person.department)}</td></tr>`;
           }).join("")
-          : `<tr><td colspan="4" class="empty">No confirmed substitute faculty are available for this slot.</td></tr>`;
+          : `<tr><td colspan="3" class="empty">No confirmed substitute faculty are available for this slot.</td></tr>`;
         const reportDate = state.substituteDate ? meetingDateLabel(state.substituteDate) : state.substituteDay;
         const department = state.substituteScope === "all" ? "All departments" : `${state.substituteScope} department`;
         const generatedAt = esc(new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" }).format(new Date()));
@@ -1898,14 +1898,15 @@
             .meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
             .meta span { padding: 5px 8px; border: 1px solid #dfe5ef; border-radius: 6px; color: #475569; font-size: 9px; }
             .summary { margin: 0 0 7px; padding: 10px; border: 1px solid #eee2bd; border-radius: 8px; background: #fffcf4; font-weight: 600; }
-            .legend { margin: 0 0 14px; color: #475569; font-size: 10px; }
-            .legend strong { margin-right: 12px; }
+            .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 14px; color: #475569; font-size: 10px; }
+            .legend span { display: inline-flex; align-items: center; gap: 5px; }
+            .star { display: inline-block; margin-right: 5px; font-size: 13px; font-weight: 900; line-height: 1; }
+            .star.golden { color: #d49a00; }
+            .star.empty { color: #a6adb7; -webkit-text-stroke: .35px currentColor; }
             h2 { margin: 14px 0 7px; font-size: 14px; }
             table { width: 100%; border-collapse: collapse; }
             th, td { padding: 7px 8px; border-bottom: 1px solid #e8ecf3; text-align: left; }
             th { background: #f3f6fb; color: #34445c; font-size: 9px; }
-            .match { color: #64748b; font-size: 9px; }
-            .match.teaches { color: #a87500; font-weight: 700; }
             .empty { padding: 14px; color: #64748b; text-align: center; }
             footer { margin-top: 16px; color: #64748b; font-size: 9px; text-align: center; }
           </style></head><body>
@@ -1914,9 +1915,9 @@
           </header>
           <div class="meta"><span>Department: ${esc(department)}</span><span>${people.length} available faculty</span></div>
           <p class="summary">Total <strong>${people.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
-          ${courses.length ? `<p class="legend"><strong>⭐ Faculty Teach Course</strong><strong>☆ Faculty Does Not Teach Course</strong></p>` : ""}
+          ${courses.length ? `<div class="legend"><span><i class="star golden" aria-hidden="true">⭐</i>Golden star: Faculty teaches this course</span><span><i class="star empty" aria-hidden="true">☆</i>Empty star: Faculty does not teach this course</span></div>` : ""}
           <h2>Available substitute faculty</h2>
-          <table><thead><tr><th>#</th><th>Faculty</th><th>Department</th><th>Course match</th></tr></thead><tbody>${candidateRows}</tbody></table>
+          <table><thead><tr><th>#</th><th>Faculty</th><th>Department</th></tr></thead><tbody>${candidateRows}</tbody></table>
           <footer>Generated ${generatedAt} · Timetable Finder</footer>
           </body></html>`;
         const reportWindow = window.open("", "_blank");
