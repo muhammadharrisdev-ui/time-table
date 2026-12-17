@@ -2537,6 +2537,7 @@
         if (type === "room" || type === "rooms") state.view = "rooms";
         const layout = params.get("layout");
         state.layout = ["group", "substitute"].includes(layout) ? layout : "cards";
+        if (state.layout === "substitute") state.view = "faculty";
         const period = params.get("p");
         if (periods.some((item) => item.id === period)) state.period = period;
         state.freeOnly = params.get("free") === "1";
@@ -3280,10 +3281,16 @@
         const layoutButton = event.target.closest("[data-layout]");
         if (layoutButton) {
           const nextLayout = layoutButton.dataset.layout;
-          if (nextLayout === "substitute" && state.layout !== "substitute" && state.view === "faculty") {
-            state.selected.clear();
-            state.groupTableFacultyIds.clear();
-            el("groupSelect").value = "";
+          if (nextLayout === "substitute") {
+            if (state.layout !== "substitute") {
+              state.selectedByView[state.view] = new Set(state.selected);
+              state.view = "faculty";
+              state.selected.clear();
+              state.groupTableFacultyIds.clear();
+              el("groupSelect").value = "";
+              state.query = "";
+              el("searchInput").value = "";
+            }
           }
           state.layout = nextLayout;
           state.freeOnly = false;
