@@ -49,8 +49,19 @@
         substituteStart: "13:20",
         substituteEnd: "14:10",
         substituteScope: "same",
+        substituteSearchMode: "simple",
         substituteResults: [],
+        substituteRequests: [],
+        substituteRequestCounter: 0,
+        substituteMultiDayResults: [],
         substituteFormCleared: false,
+        substituteClassesClosed: new Set(),
+        substituteActiveClassesDay: "",
+        substituteActiveContextDate: "",
+        substituteActiveContextCourse: "",
+        substituteActiveCourseKey: "",
+        substituteClassesCleared: false,
+        substituteClassesHidden: false,
         dismissedSubstituteQuickPicks: new Set(),
         substituteQuickPicksClosed: false,
         dataLabel: defaultTimetableDataLabel,
@@ -1205,51 +1216,224 @@
         return displayScheduleKey(row);
       }
 
-      function renderSubstituteQuickPicks() {
-        const selectedPeople = state.people.filter((person) => state.selected.has(person.id));
-        if (state.layout !== "substitute" || state.view !== "faculty" || selectedPeople.length === 0) return "";
-        if (selectedPeople.length !== 1) {
-          return `<section class="substitute-class-quick-picks"><p>Select one faculty member to see their classes.</p></section>`;
-        }
-        if (state.selectedDays.size !== 1) {
-          return `<section class="substitute-class-quick-picks"><p>Select one day to see this faculty member's classes.</p></section>`;
-        }
-        if (state.substituteQuickPicksClosed) {
-          return `<button class="substitute-quick-picks-open" type="button" data-open-substitute-quick-picks>Show class entries</button>`;
-        }
+      function primaryClassesDay(details) {
+        return details?.dataset.substituteClassesDay || "";
+      }
 
-        const person = selectedPeople[0];
-        const day = [...state.selectedDays][0];
+      function substituteFacultyDayRange(personId, dateValue) {
+        if (!personId || !dateValue) return null;
+        const day = meetingDay(dateValue);
+        const rows = combineDuplicateScheduleRows(state.rows
+          .filter((row) => row.id === personId && row.day === day)
+          .sort((a, b) => toMinutes(a.start) - toMinutes(b.start) || toMinutes(a.end) - toMinutes(b.end)));
+        if (!rows.length) return null;
+        return {
+          start: rows.reduce((earliest, row) =>
+            toMinutes(row.start) < toMinutes(earliest) ? row.start : earliest, rows[0].start),
+          end: rows.reduce((latest, row) =>
+            toMinutes(row.end) > toMinutes(latest) ? row.end : latest, rows[0].end)
+        };
+      }
+
+      function renderSubstituteRequestClasses(request) {
+        const person = state.people.find((item) => item.id === state.substituteAbsenceId);
+        if (!person) {
+          return `<div class="substitute-request-classes"><p>Select absent faculty to see class entries.</p></div>`;
+        }
+        const day = request.day || (request.date ? meetingDay(request.date) : "");
+        if (!day) {
+          return `<div class="substitute-request-classes"><p>Select a day to see class entries.</p></div>`;
+        }
         const dayRows = combineDuplicateScheduleRows(state.rows
           .filter((row) => row.id === person.id && row.day === day)
           .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
-        const dayEntries = dayRows;
-        const entries = dayEntries.filter((row) =>
-          !state.dismissedSubstituteQuickPicks.has(substituteQuickPickKey(row))
+        return `<div class="substitute-request-classes">
+          <div class="substitute-request-classes-heading">Classes for ${esc(person.name)} · ${esc(day)}</div>
+          ${dayRows.length
+            ? `<div class="substitute-request-classes-list">${dayRows.map((row) => {
+              const courseCode = row.courseCodes.join(" / ");
+              const courseLabel = [row.course, courseCode ? `(${courseCode})` : ""].filter(Boolean).join(" ");
+              const entryLabel = [courseLabel, row.room, prettyTime(row.start), prettyTime(row.end)].filter(Boolean).join(" - ");
+              return `<button class="substitute-request-class-entry" type="button" data-substitute-request-start="${esc(row.start)}" data-substitute-request-end="${esc(row.end)}" data-substitute-request-id="${esc(request.id)}">${esc(entryLabel)}</button>`;
+            }).join("")}</div>`
+            : `<p>No timetable entries for ${esc(day)}.</p>`}
+        </div>`;
+      }
+
+      function renderSubstituteQuickPicks() {
+        if (state.substituteClassesCleared || state.substituteClassesHidden) return "";
+        const formComplete = Boolean(
+          state.substituteAbsenceId &&
+          (state.substituteSearchMode === "simple" || state.substituteDate)
         );
-        const hasDismissedEntries = entries.length !== dayEntries.length;
-        return `<section class="substitute-class-quick-picks" aria-label="Faculty class quick picks">
-          <div class="substitute-quick-picks-heading">
-            <span>Classes for ${esc(person.name)} · ${esc(day)}</span>
-            <span class="substitute-quick-picks-heading-actions">
-              ${hasDismissedEntries ? `<button class="substitute-quick-picks-restore" type="button" data-substitute-show-again>Show again</button>` : ""}
-              <button class="substitute-quick-picks-close" type="button" data-close-substitute-quick-picks aria-label="Close class entries">Close</button>
-            </span>
-          </div>
-          ${entries.length ? `<div class="substitute-quick-picks-list">${entries.map((row, index) => {
-            const key = esc(substituteQuickPickKey(row));
-            const courseCode = row.courseCodes.join(" / ");
-            const courseLabel = [row.course, courseCode ? `(${courseCode})` : ""].filter(Boolean).join(" ");
-            const entryLabel = [courseLabel, row.room, prettyTime(row.start), prettyTime(row.end)].filter(Boolean).join(" - ");
-            return `<div class="substitute-quick-pick-row">
-              <button class="substitute-quick-pick" type="button" data-substitute-quick-pick="${key}">
-                <span class="substitute-quick-pick-number">${index + 1}</span>
-                <span class="substitute-quick-pick-label">${esc(entryLabel)}</span>
-              </button>
-              <button class="substitute-quick-pick-remove" type="button" data-substitute-quick-remove="${key}" aria-label="Remove ${esc(courseLabel)} at ${esc(prettyTime(row.start))}" title="Remove">×</button>
-            </div>`;
-          }).join("")}</div>` : `<p>${hasDismissedEntries ? "All class entries have been removed from this quick list." : `No timetable entries for ${esc(day)}.`}</p>`}
-        </section>`;
+        let person;
+        let day;
+        if (formComplete) {
+          person = state.people.find((item) => item.id === state.substituteAbsenceId);
+          day = state.substituteSearchMode === "simple"
+            ? (state.substituteDay || "Mon")
+            : meetingDay(state.substituteDate);
+        } else {
+          const selectedPeople = state.people.filter((item) => state.selected.has(item.id));
+          if (state.layout !== "substitute" || state.view !== "faculty" || selectedPeople.length === 0) return "";
+          if (selectedPeople.length !== 1) {
+            return `<section class="substitute-class-quick-picks"><p>Select one faculty member to see their classes.</p></section>`;
+          }
+          if (state.selectedDays.size !== 1) {
+            return `<section class="substitute-class-quick-picks"><p>Select one day to see this faculty member's classes.</p></section>`;
+          }
+          person = selectedPeople[0];
+          day = [...state.selectedDays][0];
+        }
+        if (!person) {
+          return `<section class="substitute-class-quick-picks"><p>Select one faculty member to see their classes.</p></section>`;
+        }
+        const requestDayValue = (request) => request.date
+          ? meetingDay(request.date)
+          : request.day || "";
+        const dateTimestamp = (dateValue) => {
+          if (!dateValue) return Number.MAX_SAFE_INTEGER;
+          const [year, month, date] = dateValue.split("-").map(Number);
+          if (!year || !month || !date) return Number.MAX_SAFE_INTEGER;
+          return new Date(year, month - 1, date).getTime();
+        };
+        const scheduleDayEntries = state.substituteSearchMode === "simple"
+          ? days.map((weekDay) => ({
+            day: weekDay,
+            date: dateForWeekday(weekDay)
+          }))
+          : formComplete
+            ? [
+              { day, date: state.substituteDate },
+              ...state.substituteRequests
+                .filter((request) => request.date)
+                .map((request) => ({ day: requestDayValue(request), date: request.date, requestId: request.id }))
+            ]
+            : [{ day, date: "" }];
+        const uniqueScheduleDays = (scheduleDayEntries
+          .filter((item, index, all) =>
+            item.day && all.findIndex((other) =>
+              (item.date && other.date ? other.date === item.date : other.day === item.day)
+            ) === index
+          )
+          .sort(state.substituteSearchMode === "simple" ? () => 0 : (a, b) => {
+            const aTimestamp = dateTimestamp(a.date);
+            const bTimestamp = dateTimestamp(b.date);
+            if (aTimestamp !== bTimestamp) return aTimestamp - bTimestamp;
+            return days.indexOf(a.day) - days.indexOf(b.day);
+          }));
+        const dayGroups = uniqueScheduleDays.map(({ day: groupDay, date: groupDate, requestId: suppliedRequestId }) => {
+          const dayRows = combineDuplicateScheduleRows(state.rows
+            .filter((row) => row.id === person.id && row.day === groupDay)
+            .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
+          return {
+            day: groupDay,
+            date: groupDate,
+            rows: dayRows,
+            entries: dayRows.filter((row) => !state.dismissedSubstituteQuickPicks.has(substituteQuickPickKey(row))),
+            requestId: groupDate !== state.substituteDate
+              ? (suppliedRequestId || state.substituteRequests.find((request) =>
+                requestDayValue(request) === groupDay && (!request.date || request.date === groupDate)
+              )?.id || "")
+              : ""
+          };
+        });
+        const allEntries = dayGroups.flatMap((group) => group.entries);
+        const allDayEntries = dayGroups.flatMap((group) => group.rows);
+        const hasDismissedEntries = allEntries.length !== allDayEntries.length;
+        const primaryGroup = dayGroups[0];
+        if (!primaryGroup) return "";
+        if (!dayGroups.some((group) => group.day === state.substituteActiveClassesDay)) {
+          state.substituteActiveClassesDay = primaryGroup.day;
+        }
+        const activeGroup = dayGroups.find((group) => group.day === state.substituteActiveClassesDay) || primaryGroup;
+        const activeDetailsOpen = !state.substituteClassesClosed.has(state.substituteActiveClassesDay);
+        const activeRequest = activeGroup.requestId
+          ? state.substituteRequests.find((request) => request.id === activeGroup.requestId)
+          : null;
+        const activeDate = activeRequest?.date || (activeGroup.date || state.substituteDate);
+        const activeStart = activeRequest?.start || (activeGroup.date === state.substituteDate ? state.substituteStart : activeGroup.rows[0]?.start || "");
+        const activeEnd = activeRequest?.end || (activeGroup.date === state.substituteDate ? state.substituteEnd : activeGroup.rows[activeGroup.rows.length - 1]?.end || "");
+        const activeCourses = person.id && activeGroup.day && activeStart && activeEnd
+          ? absentCoursesForSlot(person.id, activeGroup.day, activeStart, activeEnd)
+          : [];
+        const activeCourseSummary = activeCourses.map((course) =>
+          course.courseCode ? `${course.courseName} (${course.courseCode})` : course.courseName
+        ).join(", ");
+        const activeAvailable = person.id && activeGroup.day && activeStart && activeEnd
+          ? availableSubstitutes(person.id, activeGroup.day, activeStart, activeEnd, state.substituteScope)
+          : [];
+        const activeOrderedAvailable = activeCourses.length
+          ? [...activeAvailable].sort((a, b) =>
+            Number(teachesAnyCourse(b.id, activeCourses)) - Number(teachesAnyCourse(a.id, activeCourses))
+          )
+          : activeAvailable;
+        const teachesSameCourseCount = activeOrderedAvailable.filter((person) =>
+          activeCourses.length && teachesAnyCourse(person.id, activeCourses)
+        ).length;
+        const availableClassCount = activeOrderedAvailable.length - teachesSameCourseCount;
+        return `<div class="substitute-classes-dropdowns" aria-label="Faculty class quick picks">
+          <details class="substitute-classes-dropdown" data-substitute-classes-day="${esc(primaryGroup.day)}"${activeDetailsOpen ? " open" : ""}>
+            <summary>
+              <span>Classes for ${esc(person.name)}</span>
+              <span class="substitute-day-chips">
+                ${dayGroups.map((group, index) => `
+                  <span class="substitute-day-dropdown-chip${state.substituteSearchMode === "simple" && !group.rows.length ? " no-classes" : group.day === state.substituteActiveClassesDay ? " active" : " inactive"}" role="button" tabindex="0" data-substitute-active-day="${esc(group.day)}">
+                    <span>${esc(group.day)}</span>
+                    <span class="substitute-classes-chevron${group.day === state.substituteActiveClassesDay && activeDetailsOpen ? " open" : ""}" aria-hidden="true"></span>
+                  </span>
+                `).join("")}
+              </span>
+              <span class="substitute-classes-section-actions">
+                <button class="button small" type="button" data-substitute-show-again-all>Show Again</button>
+                ${state.substituteSearchMode === "custom" ? `<button class="button small" type="button" data-substitute-clear-classes>Close</button>` : ""}
+              </span>
+            </summary>
+            <div class="substitute-combined-day-content">
+              ${activeDetailsOpen && activeGroup.entries.length ? `<p class="substitute-course-hint substitute-course-hint-${state.substituteSearchMode}">Tap a course to see available faculty members.</p>` : ""}
+              ${activeGroup.entries.length ? `<div class="substitute-quick-picks-list">${activeGroup.entries.map((row, index) => {
+                  const rawKey = substituteQuickPickKey(row);
+                  const key = esc(rawKey);
+                  const courseCode = row.courseCodes.join(" / ");
+                  const courseLabel = [row.course, courseCode ? `(${courseCode})` : ""].filter(Boolean).join(" ");
+                  const entryLabel = [courseLabel, row.room, prettyTime(row.start), prettyTime(row.end)].filter(Boolean).join(" - ");
+                  const isSelected = state.substituteActiveCourseKey === rawKey;
+                  return `<div class="substitute-quick-pick-row${isSelected ? " selected" : ""}">
+                    <button class="substitute-quick-pick" type="button" data-substitute-quick-pick="${key}" data-substitute-quick-day="${esc(activeGroup.day)}" ${activeGroup.requestId ? `data-substitute-request-id="${esc(activeGroup.requestId)}"` : ""}>
+                      <span class="substitute-quick-pick-number">${index + 1}</span>
+                      <span class="substitute-quick-pick-label">${esc(entryLabel)}</span>
+                    </button>
+                    <button class="substitute-quick-pick-remove" type="button" data-substitute-quick-remove="${key}" aria-label="Remove ${esc(courseLabel)} at ${esc(prettyTime(row.start))}" title="Remove">×</button>
+                  </div>`;
+                }).join("")}</div>` : `<p>${activeGroup.rows.length ? "All class entries have been removed from this day." : `No timetable entries for ${esc(activeGroup.day)}.`}</p>`}
+              ${activeDetailsOpen ? `
+                <div class="substitute-results-dropdown substitute-results-in-course-card">
+                  <div class="substitute-results-panel">
+                    <div class="substitute-results-guide">
+                      <div class="substitute-results-guide-copy">
+                        <p class="substitute-active-summary substitute-active-summary-line">
+                          <span class="substitute-active-count">Total <strong>${activeOrderedAvailable.length} faculty</strong> available</span>
+                          ${activeCourses.length ? `
+                            <span class="substitute-course-legend">
+                              <span class="substitute-course-guide-star is-course-teacher" aria-hidden="true">⭐</span><strong>(${teachesSameCourseCount}) Same Course Faculty Available</strong>
+                              <span class="substitute-course-guide-star" aria-hidden="true">☆️</span><strong>(${availableClassCount}) Faculty Available to Engaged Class</strong><span>(free this slot)</span>
+                            </span>
+                          ` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div class="substitute-results-dropdown-body">
+                      ${activeOrderedAvailable.length
+                        ? `<div class="substitute-list">${renderSubstituteCandidateCards(activeOrderedAvailable, activeCourses, activeGroup.day)}</div>`
+                        : `<div class="substitute-empty">No confirmed substitutes are available for this day and time.</div>`}
+                    </div>
+                  </div>
+                  <button class="button substitute-save-pdf" type="button" data-substitute-save-pdf>Save as PDF</button>
+                </div>
+              ` : ""}
+            </div>
+          </details>
+        </div>`;
       }
 
       function renderPeople() {
@@ -2039,6 +2223,10 @@
             ? `${course.courseName} (${course.courseCode})`
             : course.courseName)
           .join(", ");
+        const teachesSameCourseCount = people.filter((person) =>
+          courses.length && teachesAnyCourse(person.id, courses)
+        ).length;
+        const availableClassCount = people.length - teachesSameCourseCount;
         const candidateRows = people.length
           ? people.map((person, index) => {
             const teachesCourse = teachesAnyCourse(person.id, courses);
@@ -2082,8 +2270,7 @@
             <small>${esc(absent.name)} · ${esc(reportDate)} · ${esc(prettyTime(state.substituteStart))}–${esc(prettyTime(state.substituteEnd))}</small>
           </header>
           <div class="meta"><span>Department: ${esc(department)}</span><span>${people.length} available faculty</span></div>
-          <p class="summary">Total <strong>${people.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
-          ${courses.length ? `<div class="legend"><span><i class="star golden" aria-hidden="true">⭐</i>Golden star: Faculty teaches this course</span><span><i class="star empty" aria-hidden="true">☆</i>Empty star: Faculty does not teach this course</span></div>` : ""}
+          <p class="summary">Total <strong>${people.length} faculty</strong> available <span>⭐ <strong>(${teachesSameCourseCount}) Same Course Faculty Available</strong> (other sections)</span> <span>☆️ <strong>(${availableClassCount}) Faculty Available to Engaged Class</strong> (free this slot)</span></p>
           <h2>Available substitute faculty</h2>
           <table><thead><tr><th>#</th><th>Faculty</th><th>Department</th></tr></thead><tbody>${candidateRows}</tbody></table>
           <footer>Generated ${generatedAt} · Timetable Finder<strong>Designed by Muhammad Harris</strong></footer>
@@ -2208,13 +2395,16 @@
         ));
       }
 
-      function renderSubstituteCandidateCards(people, courses = []) {
+      function renderSubstituteCandidateCards(people, courses = [], day = "") {
         return people.map((person) => {
           const teachesCourse = teachesAnyCourse(person.id, courses);
+          const hasClassesOnDay = day
+            ? state.rows.some((row) => row.id === person.id && row.day === day)
+            : true;
           const courseMarker = courses.length
-            ? `<span class="substitute-course-star${teachesCourse ? " is-course-teacher" : ""}" title="${teachesCourse ? "Teaches this course" : "Does not teach this course"}" aria-label="${teachesCourse ? "Teaches this course" : "Does not teach this course"}">${teachesCourse ? "⭐" : "☆️"}</span>`
+            ? `<span class="substitute-course-star${teachesCourse ? " is-course-teacher" : ""}" title="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}" aria-label="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}">${teachesCourse ? "⭐" : "☆️"}</span>`
             : "";
-          return `<button class="substitute-person" type="button" data-substitute-detail-id="${esc(person.id)}" aria-label="View ${esc(person.name)}'s classes and free time">
+          return `<button class="substitute-person${day && !hasClassesOnDay ? " no-classes-on-day" : ""}" type="button" data-substitute-detail-id="${esc(person.id)}" aria-label="View ${esc(person.name)}'s classes and free time">
             <span class="substitute-person-details"><span class="substitute-name-line"><small class="substitute-department">${esc(person.department)}</small><span class="substitute-identity"><strong>${esc(person.name)}</strong></span></span><small class="substitute-person-status">Available for this slot</small></span>
             <span class="substitute-card-actions">${courseMarker}<span class="substitute-card-view" aria-hidden="true">View</span></span>
           </button>`;
@@ -2228,8 +2418,9 @@
           return;
         }
 
+        const activeDay = state.substituteActiveClassesDay || state.substituteDay;
         const dayRows = combineDuplicateScheduleRows(state.rows
-          .filter((row) => row.id === facultyId && row.day === state.substituteDay)
+          .filter((row) => row.id === facultyId && row.day === activeDay)
           .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
         const dayStart = toMinutes("08:00");
         const dayEnd = toMinutes("21:00");
@@ -2243,14 +2434,16 @@
         const free = [];
         let cursor = dayStart;
         busy.forEach((interval) => {
-          if (interval.start > cursor) free.push({ start: cursor, end: interval.start });
+          if (interval.start - cursor > 10) free.push({ start: cursor, end: interval.start });
           cursor = Math.max(cursor, interval.end);
         });
-        if (cursor < dayEnd) free.push({ start: cursor, end: dayEnd });
+        if (dayEnd - cursor > 10) free.push({ start: cursor, end: dayEnd });
 
         el("substituteDetailsTitle").textContent = person.name;
         el("substituteDetailsMeta").textContent = `${person.department} · ${substituteDateLabel(state.substituteDate)} · Daily overview (8:00 am–9:00 pm)`;
+        const noClassNotice = dayRows.length ? "" : `<p class="substitute-no-class-notice">No class for today</p>`;
         el("substituteDetailsContent").innerHTML = `
+          ${noClassNotice}
           <section class="substitute-day-section">
             <h3>Classes (${dayRows.length})</h3>
             ${dayRows.length
@@ -2271,6 +2464,7 @@
                 ).join("")}</div>`
               : `<p class="substitute-day-empty">No free time in this daily window.</p>`}
           </section>`;
+        el("substituteDetailsDialog").classList.toggle("no-class", dayRows.length === 0);
         el("substituteDetailsDialog").classList.add("open");
         el("closeSubstituteDetails").focus();
       }
@@ -2345,6 +2539,12 @@
             `<option value="${esc(department)}" ${state.substituteScope === department ? "selected" : ""}>${esc(department)}</option>`
           )
         ].join("");
+        const departmentItems = [{ value: "all", label: "All" }, ...departments.map((department) => ({ value: department, label: department }))];
+        const dayItems = days.map((day) => ({ value: day, label: day }));
+        const dateItems = substituteDatesForDay(state.substituteDay, state.substituteDate).map((date) => ({ value: date, label: substituteDateLabel(date) }));
+        const timeItems = [...new Set([...substituteTimeOptions(state.substituteStart), state.substituteEnd].filter(Boolean))]
+          .sort((a, b) => toMinutes(a) - toMinutes(b))
+          .map((time) => ({ value: time, label: prettyTime(time) }));
         const hasSearchCriteria = Boolean(
           absent && state.substituteDate && state.substituteStart && state.substituteEnd &&
           toMinutes(state.substituteEnd) > toMinutes(state.substituteStart)
@@ -2375,11 +2575,63 @@
             : course.courseName)
           .join(", ");
         const scopeLabel = state.substituteScope === "all" ? "all departments" : `${state.substituteScope} department`;
+        const activeDay = state.substituteActiveClassesDay || state.substituteDay;
+        const activeRequest = state.substituteRequests.find((request) =>
+          request.date && meetingDay(request.date) === activeDay
+        );
+        const activeDate = activeRequest?.date || (
+          meetingDay(state.substituteDate) === activeDay ? state.substituteDate : dateForWeekday(activeDay)
+        );
+        const activeStart = activeRequest?.start || state.substituteStart;
+        const activeEnd = activeRequest?.end || state.substituteEnd;
+        const activeCourses = state.substituteAbsenceId && activeDay && activeStart && activeEnd
+          ? absentCoursesForSlot(state.substituteAbsenceId, activeDay, activeStart, activeEnd)
+          : [];
+        const activeCourseSummary = activeCourses
+          .map((course) => course.courseCode
+            ? `${course.courseName} (${course.courseCode})`
+            : course.courseName)
+          .join(", ");
         const selectedFacultyCount = state.people.filter((person) => state.selected.has(person.id)).length;
         const quickPicksClosed = state.substituteQuickPicksClosed &&
           state.view === "faculty" && selectedFacultyCount === 1 && state.selectedDays.size === 1;
-        return `<section class="substitute-overview">
-          <form class="substitute-overview-form" id="substituteOverviewForm">
+        const additionalRequests = state.substituteRequests.map((request) => {
+          const requestDay = request.day || meetingDay(request.date);
+          const requestDateItems = [{ value: "", label: "Select date" }, ...substituteDatesForDay(requestDay, request.date).map((date) => ({
+            value: date,
+            label: substituteDateLabel(date)
+          }))];
+          const requestTimeItems = [{ value: "", label: "Select time" }, ...[...new Set([...substituteTimeOptions(request.start), request.end].filter(Boolean))]
+            .sort((a, b) => toMinutes(a) - toMinutes(b))
+            .map((time) => ({ value: time, label: prettyTime(time) }))];
+          const requestDayItems = [{ value: "", label: "Select day" }, ...dayItems];
+          const idPrefix = `${request.id}-`;
+          return `<div class="substitute-request-row" data-substitute-request-id="${esc(request.id)}">
+            <div><span class="substitute-request-field-label">Day</span>${customSubstituteSelect(`${idPrefix}day`, "day", requestDayItems, requestDay, 'data-substitute-request-field="day"')}</div>
+            <div><span class="substitute-request-field-label">Date</span>${customSubstituteSelect(`${idPrefix}date`, "date", requestDateItems, request.date, 'data-substitute-request-field="date"')}</div>
+            <div><span class="substitute-request-field-label">Start time</span>${customSubstituteSelect(`${idPrefix}start`, "start", requestTimeItems, request.start, 'data-substitute-request-field="start"')}</div>
+            <div><span class="substitute-request-field-label">End time</span>${customSubstituteSelect(`${idPrefix}end`, "end", requestTimeItems, request.end, 'data-substitute-request-field="end"')}</div>
+            <div class="substitute-request-row-actions">
+              <button class="button small substitute-request-clear" type="button" data-clear-substitute-request="${esc(request.id)}">Clear</button>
+              <button class="button small substitute-request-remove" type="button" data-remove-substitute-request="${esc(request.id)}" aria-label="Remove this day">Remove</button>
+            </div>
+          </div>`;
+        }).join("");
+        const multiDayResults = state.substituteMultiDayResults.map((result) => {
+          const people = result.candidateIds.map((id) => state.people.find((person) => person.id === id)).filter(Boolean);
+          return `<section class="substitute-multiday-result">
+            <h3>${esc(substituteDateLabel(result.date))} · ${esc(prettyTime(result.start))}–${esc(prettyTime(result.end))}</h3>
+            ${people.length
+              ? `<div class="substitute-list">${renderSubstituteCandidateCards(people, result.courses)}</div>`
+              : `<div class="substitute-empty">No confirmed substitutes are available for this day and time.</div>`}
+          </section>`;
+        }).join("");
+        const searchModeButtons = `
+          <div class="substitute-search-mode" aria-label="Substitute search mode">
+            <button class="substitute-search-mode-button${state.substituteSearchMode === "simple" ? " active" : ""}" type="button" data-substitute-search-mode="simple">Simple Search</button>
+            <button class="substitute-search-mode-button${state.substituteSearchMode === "custom" ? " active" : ""}" type="button" data-substitute-search-mode="custom">Custom Search</button>
+          </div>`;
+        const absentFacultyField = `
             <div>
               <label class="dialog-label" for="substituteAbsentFaculty">Absent faculty</label>
               <div class="faculty-combobox substitute-faculty-combobox" id="substituteAbsentFacultyPicker">
@@ -2388,48 +2640,54 @@
                 <button class="substitute-faculty-clear" id="substituteAbsentFacultyClear" type="button" aria-label="Clear absent faculty" title="Clear">×</button>
                 <div class="faculty-suggestions" id="substituteAbsentSuggestions" role="listbox" aria-label="Faculty matches" hidden></div>
               </div>
-            </div>
+            </div>`;
+        const customForm = `
             <div>
               <label class="dialog-label" for="substituteDayView">Day</label>
-              <input id="substituteDayView" name="date" type="date" value="${esc(state.substituteDate)}" required>
+              ${customSubstituteSelect("substituteDayView", "day", dayItems, state.substituteDay)}
+            </div>
+            <div>
+              <label class="dialog-label" for="substituteDateView">Date</label>
+              ${customSubstituteSelect("substituteDateView", "date", dateItems, state.substituteDate)}
             </div>
             <div>
               <label class="dialog-label" for="substituteStartView">Start time</label>
-              <input id="substituteStartView" name="start" type="time" value="${esc(state.substituteStart)}" required>
+              ${customSubstituteSelect("substituteStartView", "start", timeItems, state.substituteStart)}
             </div>
             <div>
               <label class="dialog-label" for="substituteEndView">End time</label>
-              <input id="substituteEndView" name="end" type="time" value="${esc(state.substituteEnd)}" required>
+              ${customSubstituteSelect("substituteEndView", "end", timeItems, state.substituteEnd)}
             </div>
             <div class="substitute-department-field">
               <label class="dialog-label" for="substituteScopeView">Department</label>
-              <select id="substituteScopeView" name="scope">${departmentOptions}</select>
+              ${customSubstituteSelect("substituteScopeView", "scope", departmentItems, state.substituteScope)}
             </div>
             <div class="substitute-form-actions">
-              <button class="button substitute-clear-all" id="clearSubstituteFields" type="button">Clear All</button>
+              <button class="button small substitute-clear-all" id="clearSubstituteFields" type="button">Clear</button>
               <button class="button primary substitute-search" type="submit"><span>Search</span><span>Available Faculty</span></button>
             </div>
-          </form>
-          <div class="substitute-after-form${quickPicksClosed ? " quick-picks-closed" : ""}">
-            ${renderSubstituteQuickPicks()}
-            ${hasSearchCriteria ? `
-              <div class="substitute-results-guide" aria-label="Availability and course guide">
-                <div class="substitute-results-guide-copy">
-                  <p class="substitute-availability-summary">Total <strong>${orderedAvailable.length} faculty</strong> available for this slot${courseSummary ? ` to teach "<strong>${esc(courseSummary)}</strong>"` : ""}</p>
-                  ${absentCourses.length ? `
-                    <p><span class="substitute-course-guide-star is-course-teacher" aria-hidden="true">⭐</span><strong>Faculty Teach Course,</strong><span class="substitute-course-guide-star" aria-hidden="true">☆️</span><strong>Faculty Does Not Teach Course</strong></p>
-                  ` : ""}
-                </div>
-                <button class="button substitute-save-pdf" type="button" data-substitute-save-pdf>Save as PDF</button>
+            <div class="substitute-additional-days">
+              ${additionalRequests ? "" : `<div class="substitute-additional-days-head">${state.substituteClassesHidden || state.substituteClassesCleared ? `<button class="button small substitute-show-courses" type="button" id="substituteShowCourses">Show Course Again</button>` : ""}<button class="button small" id="substituteAddDay" type="button">+ Add another day</button></div>`}
+              ${additionalRequests}
+              ${additionalRequests ? `<div class="substitute-additional-days-head">${state.substituteClassesHidden || state.substituteClassesCleared ? `<button class="button small substitute-show-courses" type="button" id="substituteShowCourses">Show Course Again</button>` : ""}<button class="button small" id="substituteAddDay" type="button">+ Add another day</button></div>` : ""}
+              ${renderSubstituteQuickPicks()}
+            </div>`;
+        return `<section class="substitute-overview">
+          ${searchModeButtons}
+          <form class="substitute-overview-form substitute-mode-${state.substituteSearchMode}" id="substituteOverviewForm">
+            ${absentFacultyField}
+            ${state.substituteSearchMode === "simple" ? `
+              <div class="substitute-form-actions substitute-simple-actions">
+                <button class="button small substitute-clear-all" id="clearSubstituteFields" type="button">Clear</button>
+                <button class="button primary substitute-search" type="submit"><span>Search</span><span>Available Faculty</span></button>
               </div>
-            ` : ""}
-          </div>
+              <div class="substitute-additional-days substitute-simple-classes">
+                ${renderSubstituteQuickPicks()}
+              </div>
+            ` : customForm}
+          </form>
           <div class="substitute-overview-results">
-            ${hasSearchCriteria ? `
-              ${orderedAvailable.length
-                ? `<div class="substitute-list">${renderSubstituteCandidateCards(orderedAvailable, absentCourses)}</div>`
-                : `<div class="substitute-empty">No confirmed substitutes are available in the ${esc(scopeLabel)} for this time.</div>`
-            }` : `<div class="substitute-empty">Choose absent faculty, date and class time, then search to see availability.</div>`}
+            ${multiDayResults ? `<div class="substitute-multiday-results">${multiDayResults}</div>` : ""}
           </div>
         </section>`;
       }
@@ -2573,6 +2831,81 @@
         if (!year || !month || !day) return "";
         const dayName = meetingDay(dateValue);
         return `${dayName} ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+      }
+
+      function substituteMonthDayLabel(dateValue) {
+        if (!dateValue) return "";
+        const [year, month, day] = dateValue.split("-").map(Number);
+        if (!year || !month || !day) return "";
+        const monthName = new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(year, month - 1, day));
+        return `${monthName} - ${meetingDay(dateValue)} ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+      }
+
+      function substituteDatesForDay(dayName, selectedDate = "") {
+        const dayIndex = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(dayName);
+        if (dayIndex < 0) return [];
+        const dates = [];
+        const start = new Date();
+        start.setHours(12, 0, 0, 0);
+        for (let offset = 0; offset < 84; offset += 1) {
+          const date = new Date(start);
+          date.setDate(start.getDate() + offset);
+          if (date.getDay() === dayIndex) dates.push(localDateValue(date));
+        }
+        if (selectedDate && meetingDay(selectedDate) === dayName && !dates.includes(selectedDate)) dates.unshift(selectedDate);
+        return dates;
+      }
+
+      function nearestSubstituteDate(dayName) {
+        return substituteDatesForDay(dayName)[0] || "";
+      }
+
+      function substituteTimeOptions(selectedTime) {
+        const times = [];
+        for (let minutes = 8 * 60; minutes <= 21 * 60; minutes += 30) times.push(toTime(minutes));
+        if (selectedTime && !times.includes(selectedTime)) times.push(selectedTime);
+        return [...new Set(times)].sort((a, b) => toMinutes(a) - toMinutes(b));
+      }
+
+      function substituteDayOptions(selectedDay) {
+        return days.map((day) => `<option value="${esc(day)}" ${day === selectedDay ? "selected" : ""}>${esc(day)}</option>`).join("");
+      }
+
+      function substituteDateOptions(dayName, selectedDate) {
+        const dates = substituteDatesForDay(dayName, selectedDate);
+        return dates.map((date) =>
+          `<option value="${esc(date)}" ${date === selectedDate ? "selected" : ""}>${esc(substituteDateLabel(date))}</option>`
+        ).join("");
+      }
+
+      function substituteTimeSelectOptions(selectedTime) {
+        return substituteTimeOptions(selectedTime).map((time) =>
+          `<option value="${esc(time)}" ${time === selectedTime ? "selected" : ""}>${esc(prettyTime(time))}</option>`
+        ).join("");
+      }
+
+      function customSubstituteSelect(id, name, items, selectedValue, dataset = "") {
+        const selected = items.find((item) => item.value === selectedValue) || items[0];
+        const options = items.map((item) =>
+          `<option value="${esc(item.value)}" ${item.value === selectedValue ? "selected" : ""}>${esc(item.label)}</option>`
+        ).join("");
+        const menuItems = items.map((item) => `
+          <button class="substitute-custom-option${item.value === selectedValue ? " selected" : ""}" type="button"
+            role="option" data-substitute-custom-option="${esc(id)}" data-value="${esc(item.value)}"
+            aria-selected="${item.value === selectedValue ? "true" : "false"}">
+            <span>${esc(item.label)}</span>${item.value === selectedValue ? `<span class="substitute-custom-option-check" aria-hidden="true">✓</span>` : ""}
+          </button>
+        `).join("");
+        return `<div class="substitute-custom-select" data-substitute-custom="${esc(id)}">
+          <button class="substitute-custom-trigger" id="${esc(id)}Trigger" type="button" role="combobox"
+            aria-haspopup="listbox" aria-expanded="false" aria-controls="${esc(id)}Menu"
+            data-substitute-custom-trigger="${esc(id)}">
+            <span data-substitute-custom-label>${esc(selected?.label || "")}</span>
+            <span class="substitute-custom-chevron" aria-hidden="true"></span>
+          </button>
+          <select id="${esc(id)}" name="${esc(name)}" ${dataset} hidden>${options}</select>
+          <div class="substitute-custom-menu" id="${esc(id)}Menu" role="listbox" data-substitute-custom-menu="${esc(id)}" hidden>${menuItems}</div>
+        </div>`;
       }
 
       function dateForWeekday(day) {
@@ -2906,6 +3239,7 @@
 
         const entryButton = event.target.closest("[data-substitute-quick-pick]");
         if (!entryButton) return;
+        state.substituteActiveCourseKey = entryButton.dataset.substituteQuickPick;
         const row = state.rows.find((item) =>
           substituteQuickPickKey(item) === entryButton.dataset.substituteQuickPick
         );
@@ -2914,6 +3248,17 @@
           toast("That class entry is no longer available.");
           renderResults();
           return;
+        }
+        const requestId = entryButton.dataset.substituteRequestId;
+        if (requestId) {
+          const request = state.substituteRequests.find((item) => item.id === requestId);
+          if (request) {
+            request.start = row.start;
+            request.end = row.end;
+            state.substituteQuickPicksClosed = false;
+            renderResults();
+            return;
+          }
         }
 
         state.substituteAbsenceId = person.id;
@@ -2937,10 +3282,13 @@
       });
       el("cards").addEventListener("change", (event) => {
         const substituteControl = event.target.id;
-        if (["substituteDayView", "substituteStartView", "substituteEndView", "substituteScopeView"].includes(substituteControl)) {
+        if (["substituteDayView", "substituteDateView", "substituteStartView", "substituteEndView", "substituteScopeView"].includes(substituteControl)) {
           if (substituteControl === "substituteDayView") {
+            state.substituteDay = event.target.value;
+            state.substituteDate = nearestSubstituteDate(state.substituteDay);
+          } else if (substituteControl === "substituteDateView") {
             state.substituteDate = event.target.value;
-            state.substituteDay = state.substituteDate ? meetingDay(state.substituteDate) : "";
+            state.substituteDay = meetingDay(state.substituteDate);
           } else if (substituteControl === "substituteStartView") {
             state.substituteStart = event.target.value;
           } else if (substituteControl === "substituteEndView") {
@@ -2948,7 +3296,40 @@
           } else {
             state.substituteScope = event.target.value;
           }
+          if (["substituteDayView", "substituteDateView"].includes(substituteControl) && state.substituteAbsenceId) {
+            const range = substituteFacultyDayRange(state.substituteAbsenceId, state.substituteDate);
+            if (range) {
+              state.substituteStart = range.start;
+              state.substituteEnd = range.end;
+            }
+          }
+          state.substituteQuickPicksClosed = false;
           renderResults();
+          return;
+        }
+        const requestField = event.target.dataset.substituteRequestField;
+        if (requestField) {
+          const row = event.target.closest("[data-substitute-request-id]");
+          const request = state.substituteRequests.find((item) => item.id === row?.dataset.substituteRequestId);
+          if (request) {
+            if (requestField === "day") {
+              request.day = event.target.value;
+              request.date = nearestSubstituteDate(request.day);
+            } else if (requestField === "date") {
+              request.date = event.target.value;
+              request.day = meetingDay(request.date);
+            } else {
+              request[requestField] = event.target.value;
+            }
+            if (["day", "date"].includes(requestField) && state.substituteAbsenceId) {
+              const range = substituteFacultyDayRange(state.substituteAbsenceId, request.date);
+              if (range) {
+                request.start = range.start;
+                request.end = range.end;
+              }
+            }
+            renderResults();
+          }
           return;
         }
         const input = event.target.closest("[data-group-table-faculty]");
@@ -3026,11 +3407,23 @@
       document.addEventListener("click", (event) => {
         if (!el("savedGroupPicker").contains(event.target)) closeSavedGroupPicker();
         if (!event.target.closest("#substituteAbsentFacultyPicker")) hideSubstituteFacultySuggestions();
+        if (!event.target.closest("[data-substitute-custom]")) {
+          document.querySelectorAll("[data-substitute-custom-menu]").forEach((menu) => {
+            menu.hidden = true;
+            menu.closest("[data-substitute-custom]").querySelector("[data-substitute-custom-trigger]").setAttribute("aria-expanded", "false");
+          });
+        }
       });
       document.addEventListener("keydown", (event) => {
         if (event.key !== "Escape" || !el("savedGroupPicker").classList.contains("open")) return;
         closeSavedGroupPicker();
         el("savedGroupPickerButton").focus();
+      });
+      el("cards").addEventListener("keydown", (event) => {
+        if (event.target.matches("[data-substitute-active-day]") && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          event.target.click();
+        }
       });
       el("cards").addEventListener("submit", (event) => {
         if (event.target.id !== "substituteOverviewForm") return;
@@ -3049,15 +3442,54 @@
           return;
         }
         state.substituteAbsenceId = absentId;
-        state.substituteDate = el("substituteDayView").value;
-        state.substituteDay = meetingDay(state.substituteDate);
-        state.substituteStart = el("substituteStartView").value;
-        state.substituteEnd = el("substituteEndView").value;
-        state.substituteScope = el("substituteScopeView").value;
+        if (state.substituteSearchMode === "custom") {
+          state.substituteDay = el("substituteDayView").value;
+          state.substituteDate = el("substituteDateView").value;
+          state.substituteDay = meetingDay(state.substituteDate);
+          state.substituteStart = el("substituteStartView").value;
+          state.substituteEnd = el("substituteEndView").value;
+          state.substituteScope = el("substituteScopeView").value;
+        } else {
+          if (!state.substituteDate) state.substituteDate = nearestSubstituteDate(state.substituteDay || "Mon");
+          if (!state.substituteDay) state.substituteDay = meetingDay(state.substituteDate);
+          if (!state.substituteStart) state.substituteStart = "13:20";
+          if (!state.substituteEnd) state.substituteEnd = "14:10";
+          if (!state.substituteScope) state.substituteScope = "all";
+        }
         state.substituteFormCleared = false;
+        state.substituteQuickPicksClosed = false;
         if (toMinutes(state.substituteEnd) <= toMinutes(state.substituteStart)) {
           toast("End time must be later than start time.");
           return;
+        }
+        if (state.substituteSearchMode === "custom") {
+          for (const request of state.substituteRequests) {
+            if (!request.date || !request.start || !request.end) {
+              toast("Complete the date and time for every added day.");
+              return;
+            }
+            if (toMinutes(request.end) <= toMinutes(request.start)) {
+              toast("Each added day's end time must be later than its start time.");
+              return;
+            }
+          }
+          state.substituteMultiDayResults = state.substituteRequests.map((request) => {
+            const day = meetingDay(request.date);
+            const courses = absentCoursesForSlot(absentId, day, request.start, request.end);
+            const available = availableSubstitutes(absentId, day, request.start, request.end, state.substituteScope);
+            const orderedAvailable = courses.length
+              ? [...available].sort((a, b) =>
+                Number(teachesAnyCourse(b.id, courses)) - Number(teachesAnyCourse(a.id, courses))
+              )
+              : available;
+            return {
+              date: request.date,
+              start: request.start,
+              end: request.end,
+              candidateIds: orderedAvailable.map((person) => person.id),
+              courses
+            };
+          });
         }
         renderResults();
       });
@@ -3066,6 +3498,7 @@
         el("substituteAbsentFacultyId").value = "";
         state.substituteAbsenceId = "";
         state.substituteFormCleared = true;
+        state.substituteQuickPicksClosed = false;
         renderSubstituteFacultySuggestions(event.target.value);
       });
       el("cards").addEventListener("focusin", (event) => {
@@ -3074,6 +3507,138 @@
         }
       });
       el("cards").addEventListener("click", (event) => {
+        const searchModeButton = event.target.closest("[data-substitute-search-mode]");
+        if (searchModeButton) {
+          state.substituteSearchMode = searchModeButton.dataset.substituteSearchMode;
+          renderResults();
+          return;
+        }
+        const showAgainAll = event.target.closest("[data-substitute-show-again-all]");
+        if (showAgainAll) {
+          event.preventDefault();
+          event.stopPropagation();
+          state.dismissedSubstituteQuickPicks.clear();
+          state.substituteClassesCleared = false;
+          state.substituteClassesHidden = false;
+          renderResults();
+          return;
+        }
+        const clearClasses = event.target.closest("[data-substitute-clear-classes]");
+        if (clearClasses) {
+          event.preventDefault();
+          event.stopPropagation();
+          state.substituteClassesHidden = true;
+          state.substituteClassesClosed.clear();
+          state.substituteClassesClosed.add(state.substituteActiveClassesDay);
+          renderResults();
+          return;
+        }
+        if (event.target.closest("#substituteShowCourses")) {
+          event.preventDefault();
+          state.substituteClassesHidden = false;
+          state.substituteClassesCleared = false;
+          state.substituteClassesClosed.clear();
+          state.substituteActiveClassesDay = state.substituteDay;
+          renderResults();
+          return;
+        }
+        const activeDayChip = event.target.closest("[data-substitute-active-day]");
+        if (activeDayChip) {
+          event.preventDefault();
+          event.stopPropagation();
+          const day = activeDayChip.dataset.substituteActiveDay;
+          const wasActive = state.substituteActiveClassesDay === day;
+          const wasOpen = wasActive && !state.substituteClassesClosed.has(day);
+          state.substituteActiveClassesDay = day;
+          state.substituteClassesClosed.clear();
+          if (wasActive && wasOpen) state.substituteClassesClosed.add(day);
+          renderResults();
+          return;
+        }
+        const classesSummary = event.target.closest(".substitute-classes-dropdown > summary");
+        if (classesSummary) {
+          if (event.target.closest("[data-substitute-active-day]")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        const customTrigger = event.target.closest("[data-substitute-custom-trigger]");
+        if (customTrigger) {
+          const id = customTrigger.dataset.substituteCustomTrigger;
+          const wrapper = customTrigger.closest("[data-substitute-custom]");
+          const menu = wrapper.querySelector("[data-substitute-custom-menu]");
+          const willOpen = menu.hidden;
+          document.querySelectorAll("[data-substitute-custom-menu]").forEach((item) => {
+            item.hidden = true;
+            item.closest("[data-substitute-custom]").querySelector("[data-substitute-custom-trigger]").setAttribute("aria-expanded", "false");
+          });
+          menu.hidden = !willOpen;
+          customTrigger.setAttribute("aria-expanded", String(willOpen));
+          if (willOpen) menu.querySelector(".substitute-custom-option.selected")?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        const customOption = event.target.closest("[data-substitute-custom-option]");
+        if (customOption) {
+          const id = customOption.dataset.substituteCustomOption;
+          const select = el(id);
+          if (!select) return;
+          select.value = customOption.dataset.value;
+          const wrapper = customOption.closest("[data-substitute-custom]");
+          wrapper.querySelector("[data-substitute-custom-label]").textContent = customOption.querySelector("span").textContent;
+          wrapper.querySelector("[data-substitute-custom-menu]").hidden = true;
+          wrapper.querySelector("[data-substitute-custom-trigger]").setAttribute("aria-expanded", "false");
+          for (const option of select.options) option.selected = option.value === customOption.dataset.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return;
+        }
+        const requestClassButton = event.target.closest("[data-substitute-request-start][data-substitute-request-end]");
+        if (requestClassButton) {
+          const request = state.substituteRequests.find((item) => item.id === requestClassButton.dataset.substituteRequestId);
+          if (request) {
+            request.start = requestClassButton.dataset.substituteRequestStart;
+            request.end = requestClassButton.dataset.substituteRequestEnd;
+            renderResults();
+          }
+          return;
+        }
+        const addDayButton = event.target.closest("#substituteAddDay");
+        if (addDayButton) {
+          state.substituteClassesCleared = false;
+          state.substituteClassesHidden = false;
+          state.substituteClassesClosed.clear();
+          state.substituteRequestCounter += 1;
+          const range = substituteFacultyDayRange(state.substituteAbsenceId, state.substituteDate);
+          state.substituteRequests.push({
+            id: `substitute-request-${state.substituteRequestCounter}`,
+            day: state.substituteDay,
+            date: state.substituteDate,
+            start: range?.start || state.substituteStart,
+            end: range?.end || state.substituteEnd
+          });
+          renderResults();
+          return;
+        }
+        const removeRequestButton = event.target.closest("[data-remove-substitute-request]");
+        if (removeRequestButton) {
+          const requestId = removeRequestButton.dataset.removeSubstituteRequest;
+          state.substituteRequests = state.substituteRequests.filter((request) => request.id !== requestId);
+          state.substituteMultiDayResults = [];
+          renderResults();
+          return;
+        }
+        const clearRequestButton = event.target.closest("[data-clear-substitute-request]");
+        if (clearRequestButton) {
+          const request = state.substituteRequests.find((item) => item.id === clearRequestButton.dataset.clearSubstituteRequest);
+          if (request) {
+            request.day = "";
+            request.date = "";
+            request.start = "";
+            request.end = "";
+            state.substituteMultiDayResults = [];
+            renderResults();
+          }
+          return;
+        }
         const pdfButton = event.target.closest("[data-substitute-save-pdf]");
         if (pdfButton) {
           const absent = state.people.find((person) => person.id === state.substituteAbsenceId);
@@ -3081,17 +3646,23 @@
             toast("Select an absent faculty member before saving this report.");
             return;
           }
+          const activeDay = state.substituteActiveClassesDay || state.substituteDay;
+          const activeRequest = state.substituteRequests.find((request) =>
+            request.date && meetingDay(request.date) === activeDay
+          );
+          const pdfStart = activeRequest?.start || (activeDay === state.substituteDay ? state.substituteStart : "");
+          const pdfEnd = activeRequest?.end || (activeDay === state.substituteDay ? state.substituteEnd : "");
           const courses = absentCoursesForSlot(
             state.substituteAbsenceId,
-            state.substituteDay,
-            state.substituteStart,
-            state.substituteEnd
+            activeDay,
+            pdfStart,
+            pdfEnd
           );
           const available = availableSubstitutes(
             state.substituteAbsenceId,
-            state.substituteDay,
-            state.substituteStart,
-            state.substituteEnd,
+            activeDay,
+            pdfStart,
+            pdfEnd,
             state.substituteScope
           );
           const orderedAvailable = courses.length
@@ -3117,6 +3688,13 @@
           state.substituteScope = "all";
           state.substituteFormCleared = true;
           state.substituteResults = [];
+          state.substituteRequests.forEach((request) => {
+            request.day = "";
+            request.date = "";
+            request.start = "";
+            request.end = "";
+          });
+          state.substituteMultiDayResults = [];
           renderResults();
           el("substituteAbsentFaculty").focus();
           return;
@@ -3139,6 +3717,18 @@
           el("substituteAbsentFacultyId").value = person.id;
           state.substituteAbsenceId = person.id;
           state.substituteFormCleared = false;
+          state.substituteQuickPicksClosed = false;
+          if (state.substituteSearchMode === "simple") {
+            state.substituteClassesHidden = false;
+            state.substituteClassesCleared = false;
+          }
+          if (state.substituteDate) {
+            const range = substituteFacultyDayRange(person.id, state.substituteDate);
+            if (range) {
+              state.substituteStart = range.start;
+              state.substituteEnd = range.end;
+            }
+          }
           hideSubstituteFacultySuggestions();
           renderResults();
           return;
