@@ -2401,12 +2401,11 @@
           const hasClassesOnDay = day
             ? state.rows.some((row) => row.id === person.id && row.day === day)
             : true;
-          const leaveTime = expectedFacultyLeaveTime(person.id);
           const courseMarker = courses.length
             ? `<span class="substitute-course-star${teachesCourse ? " is-course-teacher" : ""}" title="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}" aria-label="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}">${teachesCourse ? "⭐" : "☆️"}</span>`
             : "";
           return `<button class="substitute-person${day && !hasClassesOnDay ? " no-classes-on-day" : ""}" type="button" data-substitute-detail-id="${esc(person.id)}" aria-label="View ${esc(person.name)}'s classes and free time">
-            <span class="substitute-person-details"><span class="substitute-name-line"><small class="substitute-department">${esc(person.department)}</small><span class="substitute-identity"><strong>${esc(person.name)}</strong></span></span><small class="substitute-person-status">Available for this slot${leaveTime ? ` · Leave ${esc(prettyTime(leaveTime))}` : ""}</small></span>
+            <span class="substitute-person-details"><span class="substitute-name-line"><small class="substitute-department">${esc(person.department)}</small><span class="substitute-identity"><strong>${esc(person.name)}</strong></span></span><small class="substitute-person-status">Available for this slot</small></span>
             <span class="substitute-card-actions">${courseMarker}<span class="substitute-card-view" aria-hidden="true">View</span></span>
           </button>`;
         }).join("");
@@ -2424,7 +2423,8 @@
           .filter((row) => row.id === facultyId && row.day === activeDay)
           .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)));
         const dayStart = toMinutes("08:00");
-        const dayEnd = toMinutes("21:00");
+        const leaveTime = expectedFacultyLeaveTime(facultyId, activeDay);
+        const dayEnd = leaveTime ? toMinutes(leaveTime) : toMinutes("21:00");
         const busy = dayRows
           .map((row) => ({
             start: Math.max(dayStart, toMinutes(row.start)),
@@ -2441,8 +2441,7 @@
         if (dayEnd - cursor > 10) free.push({ start: cursor, end: dayEnd });
 
         el("substituteDetailsTitle").textContent = person.name;
-        const leaveTime = expectedFacultyLeaveTime(person.id);
-        el("substituteDetailsMeta").textContent = `${person.department} · ${substituteDateLabel(state.substituteDate)} · Daily overview (8:00 am–9:00 pm)${leaveTime ? ` · Expected leave ${prettyTime(leaveTime)}` : ""}`;
+        el("substituteDetailsMeta").textContent = `${person.department} · ${substituteDateLabel(state.substituteDate)} · Daily overview (8:00 am–${leaveTime ? prettyTime(leaveTime) : "9:00 pm"})`;
         const noClassNotice = dayRows.length ? "" : `<p class="substitute-no-class-notice">No class for today</p>`;
         el("substituteDetailsContent").innerHTML = `
           ${noClassNotice}
@@ -2459,7 +2458,7 @@
               : `<p class="substitute-day-empty">No classes listed for this day.</p>`}
           </section>
           <section class="substitute-day-section">
-            <h3>Free time (${free.length} slots)</h3>
+            <h3>Free time (${free.length} slots)${leaveTime ? ` · Until ${esc(prettyTime(leaveTime))}` : ""}</h3>
             ${free.length
               ? `<div class="substitute-day-free">${free.map((interval) =>
                   `<span>${esc(prettyTime(toTime(interval.start)))}–${esc(prettyTime(toTime(interval.end)))}</span>`
@@ -2521,9 +2520,9 @@
         }
       }
 
-      function expectedFacultyLeaveTime(personId) {
+      function expectedFacultyLeaveTime(personId, day = "") {
         const scheduledEnds = state.rows
-          .filter((row) => row.id === personId && row.end)
+          .filter((row) => row.id === personId && row.end && (!day || row.day === day))
           .map((row) => row.end)
           .sort((a, b) => toMinutes(a) - toMinutes(b));
         if (!scheduledEnds.length) return "";
@@ -2637,7 +2636,7 @@
           return `<section class="substitute-multiday-result">
             <h3>${esc(substituteDateLabel(result.date))} · ${esc(prettyTime(result.start))}–${esc(prettyTime(result.end))}</h3>
             ${people.length
-              ? `<div class="substitute-list">${renderSubstituteCandidateCards(people, result.courses)}</div>`
+              ? `<div class="substitute-list">${renderSubstituteCandidateCards(people, result.courses, result.day)}</div>`
               : `<div class="substitute-empty">No confirmed substitutes are available for this day and time.</div>`}
           </section>`;
         }).join("");
@@ -3506,6 +3505,7 @@
               : available;
             return {
               date: request.date,
+              day,
               start: request.start,
               end: request.end,
               candidateIds: orderedAvailable.map((person) => person.id),
