@@ -2401,11 +2401,12 @@
           const hasClassesOnDay = day
             ? state.rows.some((row) => row.id === person.id && row.day === day)
             : true;
+          const leaveTime = expectedFacultyLeaveTime(person.id);
           const courseMarker = courses.length
             ? `<span class="substitute-course-star${teachesCourse ? " is-course-teacher" : ""}" title="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}" aria-label="${teachesCourse ? "Teaches Same Course (other sections)" : "Available to Engaged Class (free this slot)"}">${teachesCourse ? "⭐" : "☆️"}</span>`
             : "";
           return `<button class="substitute-person${day && !hasClassesOnDay ? " no-classes-on-day" : ""}" type="button" data-substitute-detail-id="${esc(person.id)}" aria-label="View ${esc(person.name)}'s classes and free time">
-            <span class="substitute-person-details"><span class="substitute-name-line"><small class="substitute-department">${esc(person.department)}</small><span class="substitute-identity"><strong>${esc(person.name)}</strong></span></span><small class="substitute-person-status">Available for this slot</small></span>
+            <span class="substitute-person-details"><span class="substitute-name-line"><small class="substitute-department">${esc(person.department)}</small><span class="substitute-identity"><strong>${esc(person.name)}</strong></span></span><small class="substitute-person-status">Available for this slot${leaveTime ? ` · Leave ${esc(prettyTime(leaveTime))}` : ""}</small></span>
             <span class="substitute-card-actions">${courseMarker}<span class="substitute-card-view" aria-hidden="true">View</span></span>
           </button>`;
         }).join("");
@@ -2440,7 +2441,8 @@
         if (dayEnd - cursor > 10) free.push({ start: cursor, end: dayEnd });
 
         el("substituteDetailsTitle").textContent = person.name;
-        el("substituteDetailsMeta").textContent = `${person.department} · ${substituteDateLabel(state.substituteDate)} · Daily overview (8:00 am–9:00 pm)`;
+        const leaveTime = expectedFacultyLeaveTime(person.id);
+        el("substituteDetailsMeta").textContent = `${person.department} · ${substituteDateLabel(state.substituteDate)} · Daily overview (8:00 am–9:00 pm)${leaveTime ? ` · Expected leave ${prettyTime(leaveTime)}` : ""}`;
         const noClassNotice = dayRows.length ? "" : `<p class="substitute-no-class-notice">No class for today</p>`;
         el("substituteDetailsContent").innerHTML = `
           ${noClassNotice}
@@ -2517,6 +2519,19 @@
           combobox.classList.remove("open");
           combobox.querySelector("input")?.setAttribute("aria-expanded", "false");
         }
+      }
+
+      function expectedFacultyLeaveTime(personId) {
+        const scheduledEnds = state.rows
+          .filter((row) => row.id === personId && row.end)
+          .map((row) => row.end)
+          .sort((a, b) => toMinutes(a) - toMinutes(b));
+        if (!scheduledEnds.length) return "";
+        const latestEnd = scheduledEnds[scheduledEnds.length - 1];
+        const latestMinutes = toMinutes(latestEnd);
+        if (latestMinutes >= toMinutes("18:00")) return "21:00";
+        if (latestMinutes >= toMinutes("17:00")) return "17:30";
+        return "16:30";
       }
 
       function renderSubstituteOverview() {
