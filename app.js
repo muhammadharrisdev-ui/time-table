@@ -2783,7 +2783,7 @@
           </article>`;
         }).join("");
         return `${hasFacultyWithoutClassesOnDay
-          ? `<p class="substitute-no-classes-legend" role="note"><span class="substitute-no-classes-legend-swatch" aria-hidden="true"></span>Light red means this faculty has no classes scheduled on this day.</p>`
+          ? `<p class="substitute-no-classes-legend" role="note"><span class="substitute-no-classes-legend-swatch" aria-hidden="true"></span>Light red indicate the faculty has no classes scheduled on this day.</p>`
           : ""}${cards}`;
       }
 
